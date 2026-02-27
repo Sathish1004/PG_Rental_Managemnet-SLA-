@@ -8,9 +8,9 @@ export const registerAdmin = async (req, res, next) => {
   try {
     const { name, email, password, phone, secretKey } = req.body;
 
-    // Secret key verification (add this to your .env file)
+    // Secret key verification
     const ADMIN_SECRET = process.env.ADMIN_SECRET_KEY || "admin-secret-2024";
-    
+
     if (secretKey !== ADMIN_SECRET) {
       return res.status(403).json({
         success: false,
@@ -19,7 +19,7 @@ export const registerAdmin = async (req, res, next) => {
     }
 
     // Check if admin already exists
-    const existingAdmin = await User.findOne({ email });
+    const existingAdmin = await User.findOne({ where: { email } });
     if (existingAdmin) {
       return res.status(400).json({
         success: false,
@@ -37,14 +37,14 @@ export const registerAdmin = async (req, res, next) => {
     });
 
     // Generate token
-    const token = generateToken(admin._id);
+    const token = generateToken(admin.id);
 
     res.status(201).json({
       success: true,
       message: "Admin registered successfully",
       data: {
         user: {
-          id: admin._id,
+          id: admin.id,
           name: admin.name,
           email: admin.email,
           phone: admin.phone,
@@ -63,7 +63,10 @@ export const registerAdmin = async (req, res, next) => {
 // @access  Private (Admin)
 export const getAllAdmins = async (req, res, next) => {
   try {
-    const admins = await User.find({ role: "admin" }).select("-password");
+    const admins = await User.findAll({
+      where: { role: "admin" },
+      attributes: { exclude: ["password"] }
+    });
 
     res.status(200).json({
       success: true,

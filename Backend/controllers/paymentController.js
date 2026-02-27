@@ -1,31 +1,32 @@
-import Payment from "../models/Payment.js";
-import mongoose from "mongoose";
+import { Payment, PG, Booking } from "../models/index.js";
 
 // @desc    Create a payment record
 // @route   POST /api/payments
 // @access  Private
 export const createPayment = async (req, res, next) => {
   try {
-    const { amount, method, booking, pg, notes, meta } = req.body;
+    const { amount, method, bookingId, pgId, notes, meta } = req.body;
 
     if (!amount || !method) {
       return res.status(400).json({ success: false, message: "amount and method are required" });
     }
 
     const payment = await Payment.create({
-      user: req.user.id,
+      userId: req.user.id,
       amount,
       method,
-      booking: booking && mongoose.isValidObjectId(booking) ? booking : undefined,
-      pg: pg && mongoose.isValidObjectId(pg) ? pg : undefined,
+      bookingId: bookingId || null,
+      pgId: pgId || null,
       notes,
       meta,
       status: "success",
     });
 
-    await payment.populate("pg", "title name location");
+    const populatedPayment = await Payment.findByPk(payment.id, {
+      include: [{ model: PG, as: 'PG', attributes: ["title", "address", "city"] }]
+    });
 
-    res.status(201).json({ success: true, data: payment });
+    res.status(201).json({ success: true, data: populatedPayment });
   } catch (error) {
     next(error);
   }
@@ -36,9 +37,14 @@ export const createPayment = async (req, res, next) => {
 // @access  Private
 export const getMyPayments = async (req, res, next) => {
   try {
-    const payments = await Payment.find({ user: req.user.id })
-      .populate("booking", "totalAmount status")
-      .populate("pg", "title location");
+    const payments = await Payment.findAll({
+      where: { userId: req.user.id },
+      include: [
+        { model: Booking, attributes: ["totalAmount", "status"] },
+        { model: PG, as: 'PG', attributes: ["title", "address", "city"] }
+      ],
+      order: [['createdAt', 'DESC']]
+    });
     res.status(200).json({ success: true, count: payments.length, data: payments });
   } catch (error) {
     next(error);

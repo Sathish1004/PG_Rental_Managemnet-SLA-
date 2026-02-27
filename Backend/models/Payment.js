@@ -1,19 +1,35 @@
-import mongoose from "mongoose";
+import { DataTypes } from "sequelize";
+import { sequelize } from "../config/db.js";
 
-const PaymentSchema = new mongoose.Schema(
-  {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking" },
-    pg: { type: mongoose.Schema.Types.ObjectId, ref: "PG" },
-    amount: { type: Number, required: true },
-    method: { type: String, enum: ["Google Pay", "PhonePe", "Paytm", "Card Payment", "UPI", "Cash"], required: true },
-    status: { type: String, enum: ["success", "failed", "pending"], default: "success" },
-    transactionId: { type: String },
-    notes: { type: String },
-    meta: { type: Object },
+const Payment = sequelize.define("Payment", {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
   },
-  { timestamps: true }
-);
+  amount: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: false,
+  },
+  method: {
+    type: DataTypes.ENUM("Google Pay", "PhonePe", "Paytm", "Card Payment", "UPI", "Cash"),
+    allowNull: false,
+  },
+  status: {
+    type: DataTypes.ENUM("success", "failed", "pending"),
+    defaultValue: "success",
+  },
+  transactionId: {
+    type: DataTypes.STRING,
+  },
+  notes: {
+    type: DataTypes.TEXT,
+  },
+  meta: {
+    type: DataTypes.JSON,
+  },
+}, {
+  timestamps: true,
+});
 
-const Payment = mongoose.model("Payment", PaymentSchema);
 export default Payment;

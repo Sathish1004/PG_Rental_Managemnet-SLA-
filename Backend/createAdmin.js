@@ -1,5 +1,5 @@
-import mongoose from "mongoose";
 import dotenv from "dotenv";
+import connectDb, { sequelize } from "./config/db.js";
 import User from "./models/User.js";
 
 dotenv.config();
@@ -16,11 +16,14 @@ const adminData = {
 const createAdmin = async () => {
   try {
     // Connect to database
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log("✅ Connected to MongoDB");
+    await connectDb();
+
+    // Sync models
+    await sequelize.sync({ alter: true });
+    console.log("✅ Database synced");
 
     // Check if admin already exists
-    const existingAdmin = await User.findOne({ email: adminData.email });
+    const existingAdmin = await User.findOne({ where: { email: adminData.email } });
     if (existingAdmin) {
       console.log("❌ Admin with this email already exists!");
       process.exit(1);

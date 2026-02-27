@@ -1,14 +1,17 @@
-import mongoose from "mongoose";
+import { DataTypes } from "sequelize";
+import { sequelize } from "../config/db.js";
 
-const userMovie = new mongoose.Schema({
-    favhero: String,
-    networth: String,
-    field: String,
-    city: String,
-    Currentwork: String,
-})
+const Film = sequelize.define("Film", {
+    id: {
+        type: DataTypes.INTEGER,
+        primaryKey: true,
+        autoIncrement: true,
+    },
+    favhero: DataTypes.STRING,
+    networth: DataTypes.STRING,
+    field: DataTypes.STRING,
+    city: DataTypes.STRING,
+    Currentwork: DataTypes.STRING,
+});
 
-
-const userModels = mongoose.model("PGrental",userMovie)
-
-export default userModels;
+export default Film;

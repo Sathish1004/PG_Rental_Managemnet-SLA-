@@ -1,15 +1,14 @@
-import Review from "../models/Review.js";
-import PG from "../models/PG.js";
+import { Review, PG, User } from "../models/index.js";
 
 // @desc    Create new review
 // @route   POST /api/reviews
 // @access  Private
 export const createReview = async (req, res, next) => {
   try {
-    const { pg, rating, comment, images } = req.body;
+    const { pgId, rating, comment, images } = req.body;
 
     // Check if PG exists
-    const pgData = await PG.findById(pg);
+    const pgData = await PG.findByPk(pgId);
 
     if (!pgData) {
       return res.status(404).json({
@@ -20,8 +19,10 @@ export const createReview = async (req, res, next) => {
 
     // Check if user already reviewed this PG
     const existingReview = await Review.findOne({
-      user: req.user.id,
-      pg,
+      where: {
+        userId: req.user.id,
+        pgId,
+      }
     });
 
     if (existingReview) {
@@ -33,23 +34,25 @@ export const createReview = async (req, res, next) => {
 
     // Create review
     const review = await Review.create({
-      user: req.user.id,
-      pg,
+      userId: req.user.id,
+      pgId,
       rating,
       comment,
       images: images || [],
     });
 
     // Update PG rating
-    await updatePGRating(pg);
+    await updatePGRating(pgId);
 
-    // Populate review
-    await review.populate("user", "name profileImage");
+    // Fetch populated review
+    const populatedReview = await Review.findByPk(review.id, {
+      include: [{ model: User, attributes: ["name", "profileImage"] }]
+    });
 
     res.status(201).json({
       success: true,
       message: "Review created successfully",
-      data: review,
+      data: populatedReview,
     });
   } catch (error) {
     next(error);
@@ -61,9 +64,11 @@ export const createReview = async (req, res, next) => {
 // @access  Public
 export const getPGReviews = async (req, res, next) => {
   try {
-    const reviews = await Review.find({ pg: req.params.pgId })
-      .populate("user", "name profileImage")
-      .sort({ createdAt: -1 });
+    const reviews = await Review.findAll({
+      where: { pgId: req.params.pgId },
+      include: [{ model: User, attributes: ["name", "profileImage"] }],
+      order: [['createdAt', 'DESC']]
+    });
 
     res.status(200).json({
       success: true,
@@ -80,7 +85,7 @@ export const getPGReviews = async (req, res, next) => {
 // @access  Private
 export const updateReview = async (req, res, next) => {
   try {
-    let review = await Review.findById(req.params.id);
+    let review = await Review.findByPk(req.params.id);
 
     if (!review) {
       return res.status(404).json({
@@ -90,20 +95,17 @@ export const updateReview = async (req, res, next) => {
     }
 
     // Check if user owns this review
-    if (review.user.toString() !== req.user.id) {
+    if (review.userId !== req.user.id) {
       return res.status(403).json({
         success: false,
         message: "Not authorized to update this review",
       });
     }
 
-    review = await Review.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
+    await review.update(req.body);
 
     // Update PG rating
-    await updatePGRating(review.pg);
+    await updatePGRating(review.pgId);
 
     res.status(200).json({
       success: true,
@@ -120,7 +122,7 @@ export const updateReview = async (req, res, next) => {
 // @access  Private
 export const deleteReview = async (req, res, next) => {
   try {
-    const review = await Review.findById(req.params.id);
+    const review = await Review.findByPk(req.params.id);
 
     if (!review) {
       return res.status(404).json({
@@ -130,15 +132,15 @@ export const deleteReview = async (req, res, next) => {
     }
 
     // Check if user owns this review or is admin
-    if (review.user.toString() !== req.user.id && req.user.role !== "admin") {
+    if (review.userId !== req.user.id && req.user.role !== "admin") {
       return res.status(403).json({
         success: false,
         message: "Not authorized to delete this review",
       });
     }
 
-    const pgId = review.pg;
-    await review.deleteOne();
+    const pgId = review.pgId;
+    await review.destroy();
 
     // Update PG rating
     await updatePGRating(pgId);
@@ -154,20 +156,20 @@ export const deleteReview = async (req, res, next) => {
 
 // Helper function to update PG rating
 const updatePGRating = async (pgId) => {
-  const reviews = await Review.find({ pg: pgId });
+  const reviews = await Review.findAll({ where: { pgId } });
 
   if (reviews.length === 0) {
-    await PG.findByIdAndUpdate(pgId, {
-      "rating.average": 0,
-      "rating.count": 0,
-    });
+    await PG.update({
+      averageRating: 0,
+      ratingCount: 0,
+    }, { where: { id: pgId } });
   } else {
     const totalRating = reviews.reduce((sum, review) => sum + review.rating, 0);
     const averageRating = totalRating / reviews.length;
 
-    await PG.findByIdAndUpdate(pgId, {
-      "rating.average": averageRating.toFixed(1),
-      "rating.count": reviews.length,
-    });
+    await PG.update({
+      averageRating: parseFloat(averageRating.toFixed(1)),
+      ratingCount: reviews.length,
+    }, { where: { id: pgId } });
   }
 };

@@ -1,80 +1,85 @@
-import mongoose from "mongoose";
+import { DataTypes } from "sequelize";
+import { sequelize } from "../config/db.js";
 import bcrypt from "bcrypt";
 
-const userSchema = new mongoose.Schema(
-  {
-    name: {
-      type: String,
-      required: [true, "Name is required"],
-      trim: true,
-    },
-    email: {
-      type: String,
-      required: [true, "Email is required"],
-      unique: true,
-      lowercase: true,
-      trim: true,
-      match: [/^\S+@\S+\.\S+$/, "Please provide a valid email"],
-    },
-    password: {
-      type: String,
-      required: [true, "Password is required"],
-      minlength: [6, "Password must be at least 6 characters"],
-      select: false, // Don't return password by default
-    },
-    phone: {
-      type: String,
-      required: [true, "Phone number is required"],
-      match: [/^[0-9]{10}$/, "Please provide a valid 10-digit phone number"],
-    },
-    role: {
-      type: String,
-      enum: ["user", "owner", "admin"],
-      default: "user",
-    },
-    isVerified: {
-      type: Boolean,
-      default: false,
-    },
-    profileImage: {
-      type: String,
-      default: "",
+const User = sequelize.define("User", {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+  },
+  name: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    validate: {
+      notEmpty: { msg: "Name is required" },
     },
   },
-  {
-    timestamps: true,
-  }
-);
-
-// Hash password before saving
-userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
-  
-  try {
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
-  } catch (error) {
-    next(error);
+  email: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    unique: true,
+    validate: {
+      isEmail: { msg: "Please provide a valid email" },
+      notEmpty: { msg: "Email is required" },
+    },
+  },
+  password: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    validate: {
+      len: {
+        args: [6, 100],
+        msg: "Password must be at least 6 characters",
+      },
+    },
+  },
+  phone: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    validate: {
+      is: {
+        args: /^[0-9]{10}$/,
+        msg: "Please provide a valid 10-digit phone number",
+      },
+    },
+  },
+  role: {
+    type: DataTypes.ENUM("user", "owner", "admin"),
+    defaultValue: "user",
+  },
+  isVerified: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+  },
+  profileImage: {
+    type: DataTypes.STRING,
+    defaultValue: "",
+  },
+}, {
+  hooks: {
+    beforeSave: async (user) => {
+      if (user.changed("password")) {
+        const salt = await bcrypt.genSalt(10);
+        user.password = await bcrypt.hash(user.password, salt);
+      }
+    },
+  },
+  instanceMethods: {
+    // Note: instanceMethods are handled differently in newer Sequelize. 
+    // We'll add them to prototype below.
   }
 });
 
-// Method to compare passwords
-userSchema.methods.comparePassword = async function (candidatePassword) {
-  try {
-    return await bcrypt.compare(candidatePassword, this.password);
-  } catch (error) {
-    throw new Error(error);
-  }
+User.prototype.comparePassword = async function (candidatePassword) {
+  return await bcrypt.compare(candidatePassword, this.password);
 };
 
-// Remove password from JSON response
-userSchema.methods.toJSON = function () {
-  const user = this.toObject();
-  delete user.password;
-  return user;
+// sequelize automatically adds toJSON to models
+User.prototype.toJSON = function () {
+  const values = Object.assign({}, this.get());
+  delete values.password;
+  return values;
 };
-
-const User = mongoose.model("User", userSchema);
 
 export default User;

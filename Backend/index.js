@@ -26,8 +26,24 @@ const __dirname = path.dirname(__filename);
 // Initialize express app
 const app = express();
 
-// Connect to database
-connectDb();
+// Connect to database and sync
+import { sequelize } from "./config/db.js";
+import "./models/index.js"; // Initialize associations
+
+const startDb = async () => {
+  await connectDb();
+  // In development, sync models to MySQL
+  if (process.env.NODE_ENV === "development") {
+    try {
+      await sequelize.sync({ alter: true });
+      console.log("✅ Database models synced");
+    } catch (err) {
+      console.error("❌ Error syncing models:", err.message);
+    }
+  }
+};
+startDb();
+
 
 // Middleware
 app.use(cors());

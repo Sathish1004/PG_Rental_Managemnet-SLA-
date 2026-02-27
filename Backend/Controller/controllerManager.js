@@ -1,6 +1,5 @@
 import userModels from "../modules/userModels.js";
 
-
 export const Controllerfilm = async (req, res) => {
   try {
     console.log(req.body);
@@ -20,42 +19,31 @@ export const Controllerfilm = async (req, res) => {
     });
   } catch (error) {
     console.log("error :", error.message);
+    res.status(500).json({ error: error.message });
   }
 };
 
-
 export const getAllFilms = async (req, res) => {
   try {
-    const films = await userModels.find();
+    const films = await userModels.findAll();
     res.status(200).json(films);
   } catch (error) {
     console.error("Error in GET:", error.message);
     res.status(500).json({ error: "Server Error: Unable to fetch films" });
-
-    // http://localhost:3000/api/auth/film
-
-//     {
-//   "favhero": "Ajith",
-//   "networth": "200Cr",
-//   "field": "Actor",
-//   "city": "Chennai",
-//   "Currentwork": "Kadavul"
-// }
   }
 };
 
-
 export const getFilmById = async (req, res) => {
   try {
-    const { id } = req.params; 
+    const { id } = req.params;
 
     console.log("Requested ID:", id);
 
-    const film = await userModels.findById(id);
+    const film = await userModels.findByPk(id);
 
     if (!film) {
       return res.status(404).json({
-        message: "Film not ",found
+        message: "Film not found",
       });
     }
 
@@ -69,9 +57,4 @@ export const getFilmById = async (req, res) => {
       error: "Server Error: Unable to fetch film by ID",
     });
   }
-
-  // :  http://localhost:3000/api/auth/film/:id
 };
-
-
-

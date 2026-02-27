@@ -1,15 +1,14 @@
-import Booking from "../models/Booking.js";
-import PG from "../models/PG.js";
+import { Booking, PG, User } from "../models/index.js";
 
 // @desc    Create new booking
 // @route   POST /api/bookings
 // @access  Private
 export const createBooking = async (req, res, next) => {
   try {
-    const { pg, checkIn, duration, notes } = req.body;
+    const { pgId, checkIn, duration, notes } = req.body;
 
     // Check if PG exists
-    const pgData = await PG.findById(pg);
+    const pgData = await PG.findByPk(pgId);
 
     if (!pgData) {
       return res.status(404).json({
@@ -19,7 +18,7 @@ export const createBooking = async (req, res, next) => {
     }
 
     // Check availability
-    if (pgData.capacity.available <= 0) {
+    if (pgData.availableCapacity <= 0) {
       return res.status(400).json({
         success: false,
         message: "No rooms available in this PG",
@@ -31,8 +30,8 @@ export const createBooking = async (req, res, next) => {
 
     // Create booking
     const booking = await Booking.create({
-      user: req.user.id,
-      pg,
+      userId: req.user.id,
+      pgId,
       checkIn,
       duration,
       totalAmount,
@@ -40,17 +39,21 @@ export const createBooking = async (req, res, next) => {
     });
 
     // Decrease available capacity
-    pgData.capacity.available -= 1;
+    pgData.availableCapacity -= 1;
     await pgData.save();
 
-    // Populate booking data
-    await booking.populate("pg", "title location price");
-    await booking.populate("user", "name email phone");
+    // Fetch populated booking data
+    const populatedBooking = await Booking.findByPk(booking.id, {
+      include: [
+        { model: PG, attributes: ["title", "address", "city", "price"] },
+        { model: User, attributes: ["name", "email", "phone"] }
+      ]
+    });
 
     res.status(201).json({
       success: true,
       message: "Booking created successfully",
-      data: booking,
+      data: populatedBooking,
     });
   } catch (error) {
     next(error);
@@ -62,9 +65,13 @@ export const createBooking = async (req, res, next) => {
 // @access  Private
 export const getUserBookings = async (req, res, next) => {
   try {
-    const bookings = await Booking.find({ user: req.user.id })
-      .populate("pg", "title location price images")
-      .sort({ createdAt: -1 });
+    const bookings = await Booking.findAll({
+      where: { userId: req.user.id },
+      include: [
+        { model: PG, attributes: ["title", "address", "city", "price", "images"] }
+      ],
+      order: [['createdAt', 'DESC']]
+    });
 
     res.status(200).json({
       success: true,
@@ -81,9 +88,12 @@ export const getUserBookings = async (req, res, next) => {
 // @access  Private
 export const getBookingById = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id)
-      .populate("pg", "title location price images contactInfo")
-      .populate("user", "name email phone");
+    const booking = await Booking.findByPk(req.params.id, {
+      include: [
+        { model: PG, as: 'PG', attributes: ["title", "address", "city", "price", "images", "contactPhone", "ownerId"] },
+        { model: User, attributes: ["name", "email", "phone"] }
+      ]
+    });
 
     if (!booking) {
       return res.status(404).json({
@@ -93,10 +103,9 @@ export const getBookingById = async (req, res, next) => {
     }
 
     // Check if user owns this booking or is the PG owner
-    const pg = await PG.findById(booking.pg._id);
     if (
-      booking.user._id.toString() !== req.user.id &&
-      pg.owner.toString() !== req.user.id &&
+      booking.userId !== req.user.id &&
+      booking.PG.ownerId !== req.user.id &&
       req.user.role !== "admin"
     ) {
       return res.status(403).json({
@@ -119,7 +128,7 @@ export const getBookingById = async (req, res, next) => {
 // @access  Private
 export const updateBooking = async (req, res, next) => {
   try {
-    let booking = await Booking.findById(req.params.id);
+    let booking = await Booking.findByPk(req.params.id);
 
     if (!booking) {
       return res.status(404).json({
@@ -130,7 +139,7 @@ export const updateBooking = async (req, res, next) => {
 
     // Check authorization
     if (
-      booking.user.toString() !== req.user.id &&
+      booking.userId !== req.user.id &&
       req.user.role !== "admin"
     ) {
       return res.status(403).json({
@@ -139,10 +148,7 @@ export const updateBooking = async (req, res, next) => {
       });
     }
 
-    booking = await Booking.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
+    await booking.update(req.body);
 
     res.status(200).json({
       success: true,
@@ -159,7 +165,7 @@ export const updateBooking = async (req, res, next) => {
 // @access  Private
 export const cancelBooking = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    const booking = await Booking.findByPk(req.params.id);
 
     if (!booking) {
       return res.status(404).json({
@@ -170,7 +176,7 @@ export const cancelBooking = async (req, res, next) => {
 
     // Check authorization
     if (
-      booking.user.toString() !== req.user.id &&
+      booking.userId !== req.user.id &&
       req.user.role !== "admin"
     ) {
       return res.status(403).json({
@@ -184,9 +190,9 @@ export const cancelBooking = async (req, res, next) => {
     await booking.save();
 
     // Increase available capacity
-    const pg = await PG.findById(booking.pg);
+    const pg = await PG.findByPk(booking.pgId);
     if (pg) {
-      pg.capacity.available += 1;
+      pg.availableCapacity += 1;
       await pg.save();
     }
 
@@ -205,7 +211,7 @@ export const cancelBooking = async (req, res, next) => {
 // @access  Private (Owner/Admin)
 export const getPGBookings = async (req, res, next) => {
   try {
-    const pg = await PG.findById(req.params.pgId);
+    const pg = await PG.findByPk(req.params.pgId);
 
     if (!pg) {
       return res.status(404).json({
@@ -215,16 +221,18 @@ export const getPGBookings = async (req, res, next) => {
     }
 
     // Check if user is the owner
-    if (pg.owner.toString() !== req.user.id && req.user.role !== "admin") {
+    if (pg.ownerId !== req.user.id && req.user.role !== "admin") {
       return res.status(403).json({
         success: false,
         message: "Not authorized to view these bookings",
       });
     }
 
-    const bookings = await Booking.find({ pg: req.params.pgId })
-      .populate("user", "name email phone")
-      .sort({ createdAt: -1 });
+    const bookings = await Booking.findAll({
+      where: { pgId: req.params.pgId },
+      include: [{ model: User, attributes: ["name", "email", "phone"] }],
+      order: [['createdAt', 'DESC']]
+    });
 
     res.status(200).json({
       success: true,
